@@ -130,6 +130,23 @@ async function handleMockRequest(endpoint, method, body) {
     return mockBookingAdapter.getBooking(bookingId);
   }
 
+  // Dispatch & Rides
+  if (endpoint.startsWith('/dispatch/status/') && method === 'GET') {
+    const bookingId = endpoint.split('/')[3];
+    return mockBookingAdapter.getDispatchStatus(bookingId);
+  }
+  if (endpoint === '/rides/mine' && method === 'GET') {
+    return mockBookingAdapter.listMyRides();
+  }
+  if (endpoint.startsWith('/rides/') && endpoint.endsWith('/cancel') && method === 'POST') {
+    const rideId = endpoint.split('/')[2];
+    return mockBookingAdapter.cancelRide(rideId, body?.reason);
+  }
+  if (endpoint.startsWith('/rides/') && method === 'GET') {
+    const rideId = endpoint.split('/')[2];
+    return mockBookingAdapter.getRide(rideId);
+  }
+
   throw new Error(`Endpoint ${endpoint} not implemented in mock adapter`);
 }
 

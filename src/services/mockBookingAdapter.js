@@ -31,6 +31,23 @@ const FARE_RATES = {
 };
 
 const mockBookingsDb = new Map();
+const mockRidesDb = new Map();
+const mockDispatchRoundsDb = new Map();
+
+function buildMockCaptain(vehicleType, pickupCoords) {
+  const [lng, lat] = pickupCoords || [72.8258, 19.0544];
+  const platePrefix = vehicleType === 'BIKE' ? 'MH-02-VR-4821' : vehicleType === 'AUTO' ? 'MH-01-AU-9104' : 'MH-03-CB-7732';
+  const model = vehicleType === 'BIKE' ? 'Honda Activa 6G' : vehicleType === 'AUTO' ? 'Bajaj RE Compact' : 'Maruti Dzire AC';
+  return {
+    name: 'Vikram Sawant (Demo)',
+    rating: 4.8,
+    totalRides: 412,
+    vehicleType,
+    vehicleModel: model,
+    plateNumber: platePrefix,
+    location: [lng + 0.008, lat + 0.006],
+  };
+}
 
 export const mockBookingAdapter = {
   /**
@@ -145,6 +162,14 @@ export const mockBookingAdapter = {
 
     mockBookingsDb.set(idempotencyKey, newBooking);
     mockBookingsDb.set(bookingId, newBooking);
+    mockDispatchRoundsDb.set(bookingId, [
+      {
+        roundNumber: 1,
+        searchRadiusMetres: 1500,
+        status: 'ACTIVE',
+        offeredCaptainIds: ['cap_mock_01', 'cap_mock_02'],
+      },
+    ]);
 
     return {
       success: true,
@@ -158,6 +183,74 @@ export const mockBookingAdapter = {
       throw new Error(`Booking ${bookingId} not found`);
     }
     return { success: true, data: booking };
+  },
+
+  async getDispatchStatus(bookingId) {
+    const booking = mockBookingsDb.get(bookingId);
+    if (!booking) {
+      throw new Error(`Booking ${bookingId} not found`);
+    }
+    const rounds = mockDispatchRoundsDb.get(bookingId) || [];
+    return {
+      success: true,
+      data: {
+        bookingStatus: booking.status,
+        rounds,
+      },
+    };
+  },
+
+  async getRide(rideId) {
+    const ride = mockRidesDb.get(rideId);
+    if (!ride) {
+      throw new Error(`Ride ${rideId} not found`);
+    }
+    return { success: true, data: ride };
+  },
+
+  async listMyRides() {
+    const all = Array.from(mockRidesDb.values());
+    return { success: true, data: all };
+  },
+
+  async cancelRide(rideId, reason = 'User requested') {
+    const ride = mockRidesDb.get(rideId);
+    if (!ride) {
+      throw new Error(`Ride ${rideId} not found`);
+    }
+    ride.status = 'CANCELLED';
+    ride.cancellationReason = reason;
+    ride.cancelledBy = 'CUSTOMER';
+    ride.cancelledAt = new Date().toISOString();
+    const booking = mockBookingsDb.get(ride.bookingId);
+    if (booking) booking.status = 'CANCELLED';
+    return { success: true, data: ride };
+  },
+
+  // Helper to simulate mock captain assignment when testing offline demo mode
+  createMockAssignedRide(bookingId) {
+    const booking = mockBookingsDb.get(bookingId);
+    if (!booking) return null;
+    const rideId = `rd_mock_${Date.now()}`;
+    const captain = buildMockCaptain(booking.vehicleType, booking.pickup?.coordinates);
+    const ride = {
+      _id: rideId,
+      rideId,
+      bookingId,
+      vehicleType: booking.vehicleType,
+      status: 'ACCEPTED',
+      pickup: booking.pickup,
+      drop: booking.drop,
+      fareSnapshot: booking.fareSnapshot,
+      captain,
+      tripPin: booking.tripPin,
+      cancellationFeePaise: 0,
+      createdAt: new Date().toISOString(),
+    };
+    booking.status = 'ACCEPTED';
+    booking.rideId = rideId;
+    mockRidesDb.set(rideId, ride);
+    return ride;
   },
 
   async cancelBooking(bookingId, reason = 'User requested') {
